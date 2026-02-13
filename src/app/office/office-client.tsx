@@ -542,7 +542,7 @@ function drawAgentLabel(
   sim: AgentSim,
   fontFamily: string,
 ) {
-  const label = sim.employee.id;
+  const label = sim.employee.name;
 
   ctx.font = `700 10px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
   const textW = ctx.measureText(label).width;
