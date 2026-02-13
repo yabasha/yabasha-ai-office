@@ -1144,6 +1144,11 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
       return;
     }
 
+    // Don’t start panning when clicking on minimap UI.
+    if (inRect(p, ui.panel) || inRect(p, ui.zoomPanel)) {
+      return;
+    }
+
     dragRef.current = {
       pointerId: ev.pointerId,
       startClientX: ev.clientX,
