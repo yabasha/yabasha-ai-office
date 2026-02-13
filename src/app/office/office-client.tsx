@@ -14,18 +14,29 @@ type EmployeeRole =
   | "qa"
   | "scout";
 
+type RecentSession = {
+  key: string;
+  updatedAt: number;
+  ageMs: number;
+};
+
 type Employee = {
   id: string;
   name: string;
   role: EmployeeRole;
   color: string;
   status: EmployeeStatus;
+  model?: string;
+  lastActivityAgeMs?: number;
+  recentSessions?: RecentSession[];
 };
 
 type ApiResponse = {
   employees: Employee[];
   generatedAt: string;
   pollIntervalMs: number;
+  activityWindowMs?: number;
+  source?: string;
 };
 
 type Vec = { x: number; y: number };
@@ -561,6 +572,9 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
   const layout = useMemo(() => buildLayout(), []);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [activityLog, setActivityLog] = useState<string[]>([]);
+
+  const lastSeenUpdatedAtRef = useRef<Map<string, number>>(new Map());
   const simsRef = useRef<AgentSim[]>([]);
 
   const rafRef = useRef<number | null>(null);
@@ -610,6 +624,35 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
       const data = (await res.json()) as ApiResponse;
 
       setEmployees(data.employees);
+
+      // Activity log: append when an agent’s newest session updatedAt changes.
+      setActivityLog((prev) => {
+        const nextLog = [...prev];
+        const now = new Date();
+        const ts = now.toLocaleTimeString(undefined, {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+
+        for (const e of data.employees) {
+          const newest = e.recentSessions?.[0];
+          if (!newest) continue;
+
+          const lastSeen = lastSeenUpdatedAtRef.current.get(e.id) ?? 0;
+          if (newest.updatedAt <= lastSeen) continue;
+
+          lastSeenUpdatedAtRef.current.set(e.id, newest.updatedAt);
+
+          const ageSec = Math.max(0, Math.round(newest.ageMs / 1000));
+          nextLog.push(
+            `[${ts}] ${e.name} (${e.id}) → ${newest.key} (${ageSec}s ago)`,
+          );
+        }
+
+        // Keep last 80 lines.
+        return nextLog.slice(-80);
+      });
 
       const sims = simsRef.current;
       for (let i = 0; i < sims.length; i++) {
@@ -700,14 +743,45 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
     };
   }, [employees, fontFamily, layout]);
 
+  const visibleLog = activityLog.slice(-16);
+
   return (
     <div className="flex flex-col items-center gap-2">
-      <canvas
-        ref={canvasRef}
-        width={CANVAS_W}
-        height={CANVAS_H}
-        className="rounded-xl border border-slate-800 shadow-[0_0_0_1px_rgba(30,41,59,0.35),0_30px_80px_rgba(0,0,0,0.55)]"
-      />
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          width={CANVAS_W}
+          height={CANVAS_H}
+          className="rounded-xl border border-slate-800 shadow-[0_0_0_1px_rgba(30,41,59,0.35),0_30px_80px_rgba(0,0,0,0.55)]"
+        />
+
+        {/* Activity log overlay (view-only). Always shows the latest lines; no scrollback. */}
+        <div className="pointer-events-none absolute bottom-4 right-4 w-[420px]">
+          <div className="rounded-lg border border-slate-700/80 bg-slate-950/70 p-3 shadow-[0_12px_30px_rgba(0,0,0,0.5)]">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-[11px] font-semibold tracking-wide text-slate-200">
+                Activity
+              </div>
+              <div className="text-[10px] text-slate-400">
+                live • no scrollback
+              </div>
+            </div>
+
+            <div className="flex h-[152px] flex-col justify-end gap-1 overflow-hidden font-mono text-[10px] leading-4 text-slate-200">
+              {visibleLog.length ? (
+                visibleLog.map((line, idx) => (
+                  <div key={`${idx}-${line}`} className="truncate">
+                    {line}
+                  </div>
+                ))
+              ) : (
+                <div className="text-slate-400">Waiting for activity…</div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <p className="text-center text-xs text-slate-400">
         Polling /api/employee-status every 5s. Status reflects recent OpenClaw activity.
       </p>

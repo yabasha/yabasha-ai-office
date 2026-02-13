@@ -51,6 +51,12 @@ type OpenClawHealth = {
   agents?: HealthAgent[];
 };
 
+type RecentSession = {
+  key: string;
+  updatedAt: number;
+  ageMs: number;
+};
+
 type EmployeeRecord = {
   id: string;
   name: string;
@@ -60,6 +66,7 @@ type EmployeeRecord = {
   updatedAt: string;
   model?: string;
   lastActivityAgeMs?: number;
+  recentSessions?: RecentSession[];
 };
 
 const ROLE_ORDER: Role[] = [
@@ -157,20 +164,37 @@ function getAgentActivity(health: OpenClawHealth | null, agentId: string): {
   status: EmployeeStatus;
   ageMs?: number;
   lastActivityAtIso?: string;
+  recentSessions: RecentSession[];
 } {
-  if (!health?.agents?.length) return { status: "idle" };
+  if (!health?.agents?.length) return { status: "idle", recentSessions: [] };
 
   const hAgent = health.agents.find((a) => a.agentId === agentId);
   const recent = hAgent?.sessions?.recent ?? [];
-  if (!recent.length) return { status: "idle" };
+  if (!recent.length) return { status: "idle", recentSessions: [] };
 
-  const minAge = recent.reduce<number>((min, s) => Math.min(min, s.age), Number.POSITIVE_INFINITY);
+  const minAge = recent.reduce<number>(
+    (min, s) => Math.min(min, s.age),
+    Number.POSITIVE_INFINITY,
+  );
   const status: EmployeeStatus = minAge <= WORKING_WINDOW_MS ? "working" : "idle";
 
   const newestUpdatedAt = recent.reduce<number>((max, s) => Math.max(max, s.updatedAt), 0);
-  const lastActivityAtIso = newestUpdatedAt ? new Date(newestUpdatedAt).toISOString() : undefined;
+  const lastActivityAtIso = newestUpdatedAt
+    ? new Date(newestUpdatedAt).toISOString()
+    : undefined;
 
-  return { status, ageMs: Number.isFinite(minAge) ? minAge : undefined, lastActivityAtIso };
+  const recentSessions: RecentSession[] = recent.slice(0, 6).map((s) => ({
+    key: s.key,
+    updatedAt: s.updatedAt,
+    ageMs: s.age,
+  }));
+
+  return {
+    status,
+    ageMs: Number.isFinite(minAge) ? minAge : undefined,
+    lastActivityAtIso,
+    recentSessions,
+  };
 }
 
 export async function GET() {
@@ -195,6 +219,7 @@ export async function GET() {
         updatedAt: activity.lastActivityAtIso ?? new Date().toISOString(),
         model: agent.model,
         lastActivityAgeMs: activity.ageMs,
+        recentSessions: activity.recentSessions,
       };
     });
 
