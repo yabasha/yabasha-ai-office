@@ -28,6 +28,29 @@ type OpenClawAgent = {
   isDefault?: boolean;
 };
 
+type HealthRecentSession = {
+  key: string;
+  updatedAt: number;
+  age: number;
+};
+
+type HealthAgent = {
+  agentId: string;
+  name?: string;
+  isDefault?: boolean;
+  sessions?: {
+    count?: number;
+    recent?: HealthRecentSession[];
+  };
+};
+
+type OpenClawHealth = {
+  ok: boolean;
+  ts: number;
+  defaultAgentId?: string;
+  agents?: HealthAgent[];
+};
+
 type EmployeeRecord = {
   id: string;
   name: string;
@@ -36,6 +59,7 @@ type EmployeeRecord = {
   status: EmployeeStatus;
   updatedAt: string;
   model?: string;
+  lastActivityAgeMs?: number;
 };
 
 const ROLE_ORDER: Role[] = [
@@ -71,32 +95,13 @@ const PREFERRED_AGENT_IDS = [
   "coding-mini",
 ] as const;
 
-const statusById = new Map<string, EmployeeRecord>();
-
-function flipSomeStatuses(employeeIds: string[]) {
-  if (employeeIds.length === 0) return;
-
-  const flips = Math.max(1, Math.min(3, Math.floor(Math.random() * 3) + 1));
-  const selected = new Set<number>();
-
-  while (selected.size < flips) {
-    selected.add(Math.floor(Math.random() * employeeIds.length));
-  }
-
-  const now = new Date().toISOString();
-
-  for (const idx of selected) {
-    const id = employeeIds[idx];
-    const existing = statusById.get(id);
-    if (!existing) continue;
-    existing.status = existing.status === "working" ? "idle" : "working";
-    existing.updatedAt = now;
-  }
-}
+const WORKING_WINDOW_MS = Number(
+  process.env.OFFICE_WORKING_WINDOW_MS ?? 120_000,
+);
 
 async function loadOpenClawAgents(): Promise<OpenClawAgent[]> {
   const { stdout } = await execFileAsync("openclaw", ["agents", "list", "--json"], {
-    timeout: 4000,
+    timeout: 5000,
     maxBuffer: 1024 * 1024,
   });
 
@@ -112,17 +117,31 @@ async function loadOpenClawAgents(): Promise<OpenClawAgent[]> {
     .map((x) => x);
 }
 
-function buildEmployeeRoster(agents: OpenClawAgent[]): EmployeeRecord[] {
+async function loadOpenClawHealth(): Promise<OpenClawHealth | null> {
+  const { stdout } = await execFileAsync("openclaw", ["health", "--json"], {
+    timeout: 7000,
+    maxBuffer: 1024 * 1024,
+  });
+
+  const parsed = JSON.parse(stdout) as unknown;
+  if (!parsed || typeof parsed !== "object") return null;
+
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.ok !== "boolean" || typeof obj.ts !== "number") return null;
+
+  return parsed as OpenClawHealth;
+}
+
+function pickRoster(agents: OpenClawAgent[]): OpenClawAgent[] {
   const byId = new Map<string, OpenClawAgent>(agents.map((a) => [a.id, a] as const));
 
-  // Build the “office roster” (8 seats) from the latest OpenClaw agents.
   const chosen: OpenClawAgent[] = [];
   for (const id of PREFERRED_AGENT_IDS) {
     const agent = byId.get(id);
     if (agent) chosen.push(agent);
   }
 
-  // Fallback: if fewer than 8 agents exist, fill from whatever is available.
+  // Fill to 8 if needed.
   if (chosen.length < 8) {
     for (const agent of agents) {
       if (chosen.length >= 8) break;
@@ -131,51 +150,61 @@ function buildEmployeeRoster(agents: OpenClawAgent[]): EmployeeRecord[] {
     }
   }
 
-  const now = new Date().toISOString();
+  return chosen.slice(0, 8);
+}
 
-  const employees: EmployeeRecord[] = chosen.slice(0, 8).map((agent, i) => {
-    const name = agent.identityName || agent.name || agent.id;
-    const role = ROLE_ORDER[i] ?? "developer";
-    const color = COLOR_ORDER[i] ?? "#60a5fa";
+function getAgentActivity(health: OpenClawHealth | null, agentId: string): {
+  status: EmployeeStatus;
+  ageMs?: number;
+  lastActivityAtIso?: string;
+} {
+  if (!health?.agents?.length) return { status: "idle" };
 
-    const existing = statusById.get(agent.id);
+  const hAgent = health.agents.find((a) => a.agentId === agentId);
+  const recent = hAgent?.sessions?.recent ?? [];
+  if (!recent.length) return { status: "idle" };
 
-    return {
-      id: agent.id,
-      name,
-      role,
-      color,
-      status: existing?.status ?? (i % 2 === 0 ? "working" : "idle"),
-      updatedAt: existing?.updatedAt ?? now,
-      model: agent.model,
-    };
-  });
+  const minAge = recent.reduce<number>((min, s) => Math.min(min, s.age), Number.POSITIVE_INFINITY);
+  const status: EmployeeStatus = minAge <= WORKING_WINDOW_MS ? "working" : "idle";
 
-  // sync cache
-  const keep = new Set(employees.map((e) => e.id));
-  for (const key of statusById.keys()) {
-    if (!keep.has(key)) statusById.delete(key);
-  }
-  for (const e of employees) statusById.set(e.id, e);
+  const newestUpdatedAt = recent.reduce<number>((max, s) => Math.max(max, s.updatedAt), 0);
+  const lastActivityAtIso = newestUpdatedAt ? new Date(newestUpdatedAt).toISOString() : undefined;
 
-  flipSomeStatuses(employees.map((e) => e.id));
-
-  return employees.map((e) => statusById.get(e.id) ?? e);
+  return { status, ageMs: Number.isFinite(minAge) ? minAge : undefined, lastActivityAtIso };
 }
 
 export async function GET() {
   try {
-    const agents = await loadOpenClawAgents();
-    const employees = buildEmployeeRoster(agents);
+    const [agents, health] = await Promise.all([loadOpenClawAgents(), loadOpenClawHealth()]);
+
+    const roster = pickRoster(agents);
+
+    const employees: EmployeeRecord[] = roster.map((agent, i) => {
+      const role = ROLE_ORDER[i] ?? "developer";
+      const color = COLOR_ORDER[i] ?? "#60a5fa";
+      const name = agent.identityName || agent.name || agent.id;
+
+      const activity = getAgentActivity(health, agent.id);
+
+      return {
+        id: agent.id,
+        name,
+        role,
+        color,
+        status: activity.status,
+        updatedAt: activity.lastActivityAtIso ?? new Date().toISOString(),
+        model: agent.model,
+        lastActivityAgeMs: activity.ageMs,
+      };
+    });
 
     return NextResponse.json(
       {
-        source: "openclaw:agents:list",
+        source: "openclaw:health+agents",
         generatedAt: new Date().toISOString(),
         pollIntervalMs: 5000,
+        activityWindowMs: WORKING_WINDOW_MS,
         employees,
-        notes:
-          "Agent roster is live from OpenClaw. Status is still simulated (working/idle flips) until we wire real activity signals.",
       },
       {
         headers: {
@@ -191,6 +220,7 @@ export async function GET() {
         source: "fallback",
         generatedAt: new Date().toISOString(),
         pollIntervalMs: 5000,
+        activityWindowMs: WORKING_WINDOW_MS,
         error: message,
         employees: [],
       },

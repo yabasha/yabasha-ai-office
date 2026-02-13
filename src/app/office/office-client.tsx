@@ -709,7 +709,7 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
         className="rounded-xl border border-slate-800 shadow-[0_0_0_1px_rgba(30,41,59,0.35),0_30px_80px_rgba(0,0,0,0.55)]"
       />
       <p className="text-center text-xs text-slate-400">
-        Polling /api/employee-status every 5s. (Currently simulated statuses.)
+        Polling /api/employee-status every 5s. Status reflects recent OpenClaw activity.
       </p>
     </div>
   );
