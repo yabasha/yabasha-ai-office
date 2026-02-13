@@ -249,32 +249,82 @@ function drawKitchen(ctx: CanvasRenderingContext2D, r: Rect) {
 }
 
 function drawLounge(ctx: CanvasRenderingContext2D, r: Rect) {
-  const couch = rect(r.x + 18, r.y + 28, r.w - 36, 36);
-  px(ctx, couch.x, couch.y, couch.w, couch.h, "#0b1224");
-  px(ctx, couch.x, couch.y - 10, couch.w, 12, "#0f1b36");
+  const tvWall = rect(r.x + 22, r.y + 30, r.w - 44, 84);
+  px(ctx, tvWall.x, tvWall.y, tvWall.w, tvWall.h, "#0a1329");
 
-  const table = rect(r.x + 80, r.y + 78, r.w - 160, 16);
+  const tv = rect(tvWall.x + 26, tvWall.y + 14, tvWall.w - 52, 42);
+  px(ctx, tv.x, tv.y, tv.w, tv.h, "#020617");
+  outline(ctx, tv, 2, "#1f2d4f");
+  px(ctx, tv.x + 12, tv.y + 10, tv.w - 24, 4, "#1d4ed8");
+  px(ctx, tv.x + 20, tv.y + 20, tv.w - 40, 3, "#38bdf8");
+
+  const console = rect(tv.x + 44, tv.y + tv.h + 8, tv.w - 88, 14);
+  px(ctx, console.x, console.y, console.w, console.h, "#111827");
+  px(ctx, console.x + 10, console.y + 4, 12, 6, "#22d3ee");
+  px(ctx, console.x + console.w - 22, console.y + 4, 12, 6, "#f97316");
+
+  const rug = rect(r.x + 42, r.y + 130, r.w - 84, 96);
+  px(ctx, rug.x, rug.y, rug.w, rug.h, "#0f274a");
+  outline(ctx, rug, 2, "#1d4ed8");
+  px(ctx, rug.x + 18, rug.y + 20, rug.w - 36, 4, "#60a5fa");
+  px(ctx, rug.x + 18, rug.y + 44, rug.w - 36, 4, "#38bdf8");
+  px(ctx, rug.x + 18, rug.y + 68, rug.w - 36, 4, "#60a5fa");
+
+  // sectional couch around the rug
+  const couchTop = rect(rug.x + 16, rug.y - 26, rug.w - 32, 22);
+  px(ctx, couchTop.x, couchTop.y, couchTop.w, couchTop.h, "#111827");
+  px(ctx, couchTop.x, couchTop.y - 8, couchTop.w, 10, "#172554");
+
+  const couchLeft = rect(rug.x - 8, rug.y + 8, 20, rug.h - 28);
+  px(ctx, couchLeft.x, couchLeft.y, couchLeft.w, couchLeft.h, "#111827");
+  px(ctx, couchLeft.x, couchLeft.y - 8, couchLeft.w, 10, "#172554");
+
+  // coffee table + stools
+  const table = rect(rug.x + rug.w / 2 - 56, rug.y + rug.h / 2 - 10, 112, 20);
   px(ctx, table.x, table.y, table.w, table.h, C.wood);
+  px(ctx, table.x + 8, table.y + 4, table.w - 16, 4, "#8b5e34");
+  px(ctx, table.x - 24, table.y + 4, 18, 18, "#a78bfa");
+  px(ctx, table.x + table.w + 6, table.y + 4, 18, 18, "#f59e0b");
 
-  const cooler = rect(r.x + 18, r.y + 110, 28, 46);
-  px(ctx, cooler.x, cooler.y, cooler.w, cooler.h, "#1f2937");
-  px(ctx, cooler.x + 6, cooler.y - 18, cooler.w - 12, 18, C.water);
+  // snack counter on the far right
+  const snack = rect(r.x + r.w - 112, r.y + 132, 82, 112);
+  px(ctx, snack.x, snack.y, snack.w, snack.h, "#1f2937");
+  px(ctx, snack.x + 6, snack.y + 8, snack.w - 12, 14, "#374151");
+  px(ctx, snack.x + 10, snack.y + 28, 18, 26, "#f97316");
+  px(ctx, snack.x + 32, snack.y + 28, 18, 26, "#22c55e");
+  px(ctx, snack.x + 54, snack.y + 28, 18, 26, "#60a5fa");
+  px(ctx, snack.x + 10, snack.y + 64, snack.w - 20, 12, "#111827");
+  px(ctx, snack.x + 16, snack.y + 82, 14, 22, "#e5e7eb");
+  px(ctx, snack.x + 36, snack.y + 82, 14, 22, "#e5e7eb");
+  px(ctx, snack.x + 56, snack.y + 82, 14, 22, "#e5e7eb");
 
-  // bean bags
-  px(ctx, r.x + 64, r.y + 128, 34, 18, "#a78bfa");
-  px(ctx, r.x + 110, r.y + 148, 38, 18, "#f59e0b");
+  // bookshelf + wall art + arcade cabinet on lower wall
+  const shelf = rect(r.x + 24, r.y + r.h - 154, 82, 120);
+  px(ctx, shelf.x, shelf.y, shelf.w, shelf.h, "#2b1d10");
+  px(ctx, shelf.x + 8, shelf.y + 10, shelf.w - 16, 4, "#6b4f2a");
+  px(ctx, shelf.x + 8, shelf.y + 44, shelf.w - 16, 4, "#6b4f2a");
+  px(ctx, shelf.x + 8, shelf.y + 78, shelf.w - 16, 4, "#6b4f2a");
+  px(ctx, shelf.x + 10, shelf.y + 16, 10, 22, "#ef4444");
+  px(ctx, shelf.x + 24, shelf.y + 16, 8, 22, "#f59e0b");
+  px(ctx, shelf.x + 36, shelf.y + 16, 10, 22, "#22d3ee");
+  px(ctx, shelf.x + 50, shelf.y + 16, 10, 22, "#a78bfa");
+  px(ctx, shelf.x + 12, shelf.y + 50, 12, 22, "#60a5fa");
+  px(ctx, shelf.x + 28, shelf.y + 50, 10, 22, "#34d399");
+  px(ctx, shelf.x + 42, shelf.y + 50, 12, 22, "#f43f5e");
 
-  // ping pong
-  const pt = rect(r.x + 56, r.y + 190, r.w - 112, 26);
-  px(ctx, pt.x, pt.y, pt.w, pt.h, "#0f766e");
-  px(ctx, pt.x + pt.w / 2 - 2, pt.y, 4, pt.h, "#e2e8f0");
+  const art = rect(shelf.x + shelf.w + 22, shelf.y + 8, 84, 42);
+  px(ctx, art.x, art.y, art.w, art.h, "#e5e7eb");
+  px(ctx, art.x + 8, art.y + 8, 20, 10, "#38bdf8");
+  px(ctx, art.x + 32, art.y + 18, 20, 10, "#f472b6");
+  px(ctx, art.x + 56, art.y + 10, 20, 18, "#22c55e");
 
-  // whiteboard
-  const wb = rect(r.x + r.w - 78, r.y + 120, 56, 44);
-  px(ctx, wb.x, wb.y, wb.w, wb.h, C.white);
-  px(ctx, wb.x + 10, wb.y + 10, 26, 4, "#60a5fa");
-  px(ctx, wb.x + 10, wb.y + 20, 34, 4, "#f472b6");
-  px(ctx, wb.x + 10, wb.y + 30, 18, 4, "#34d399");
+  const arcade = rect(r.x + r.w - 120, r.y + r.h - 170, 82, 136);
+  px(ctx, arcade.x, arcade.y, arcade.w, arcade.h, "#111827");
+  px(ctx, arcade.x + 8, arcade.y + 10, arcade.w - 16, 44, "#0ea5e9");
+  px(ctx, arcade.x + 16, arcade.y + 20, arcade.w - 32, 8, "#f59e0b");
+  px(ctx, arcade.x + 22, arcade.y + 68, 14, 14, "#ef4444");
+  px(ctx, arcade.x + 42, arcade.y + 68, 14, 14, "#22c55e");
+  px(ctx, arcade.x + 18, arcade.y + 94, arcade.w - 36, 24, "#1f2937");
 }
 
 function drawPlant(ctx: CanvasRenderingContext2D, x: number, y: number) {
@@ -444,7 +494,7 @@ function drawBottomBar(ctx: CanvasRenderingContext2D, employees: Employee[], fon
 }
 
 function buildLayout(): Layout {
-  const leftW = 760;
+  const leftW = 700;
   const loungeW = CANVAS_W - leftW;
   const topH = 170;
 
@@ -491,9 +541,11 @@ function buildLayout(): Layout {
     { x: centerOf(kitchen).x, y: centerOf(kitchen).y + 40 },
     { x: centerOf(conference).x, y: centerOf(conference).y },
     { x: centerOf(boss).x, y: centerOf(boss).y + 20 },
-    { x: lounge.x + 80, y: lounge.y + 160 },
-    { x: lounge.x + lounge.w - 90, y: lounge.y + 140 },
-    { x: lounge.x + 120, y: lounge.y + lounge.h - 90 },
+    { x: lounge.x + 90, y: lounge.y + 170 },
+    { x: lounge.x + lounge.w - 90, y: lounge.y + 160 },
+    { x: lounge.x + lounge.w / 2, y: lounge.y + lounge.h / 2 },
+    { x: lounge.x + 130, y: lounge.y + lounge.h - 110 },
+    { x: lounge.x + lounge.w - 130, y: lounge.y + lounge.h - 110 },
     { x: leftW - 120, y: topH + 60 },
     { x: leftW - 180, y: WORLD_H - 120 },
     { x: 160, y: WORLD_H - 120 },
