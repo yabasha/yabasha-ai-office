@@ -287,16 +287,38 @@ function drawLounge(ctx: CanvasRenderingContext2D, r: Rect) {
   px(ctx, table.x + table.w + 6, table.y + 4, 18, 18, "#f59e0b");
 
   // snack counter on the far right
-  const snack = rect(r.x + r.w - 112, r.y + 132, 82, 112);
+  const snack = rect(r.x + r.w - 122, r.y + 132, 92, 118);
   px(ctx, snack.x, snack.y, snack.w, snack.h, "#1f2937");
   px(ctx, snack.x + 6, snack.y + 8, snack.w - 12, 14, "#374151");
-  px(ctx, snack.x + 10, snack.y + 28, 18, 26, "#f97316");
-  px(ctx, snack.x + 32, snack.y + 28, 18, 26, "#22c55e");
-  px(ctx, snack.x + 54, snack.y + 28, 18, 26, "#60a5fa");
-  px(ctx, snack.x + 10, snack.y + 64, snack.w - 20, 12, "#111827");
-  px(ctx, snack.x + 16, snack.y + 82, 14, 22, "#e5e7eb");
-  px(ctx, snack.x + 36, snack.y + 82, 14, 22, "#e5e7eb");
-  px(ctx, snack.x + 56, snack.y + 82, 14, 22, "#e5e7eb");
+  px(ctx, snack.x + 12, snack.y + 30, 18, 28, "#f97316");
+  px(ctx, snack.x + 36, snack.y + 30, 18, 28, "#22c55e");
+  px(ctx, snack.x + 60, snack.y + 30, 18, 28, "#60a5fa");
+  px(ctx, snack.x + 12, snack.y + 68, snack.w - 24, 12, "#111827");
+  px(ctx, snack.x + 18, snack.y + 86, 14, 26, "#e5e7eb");
+  px(ctx, snack.x + 39, snack.y + 86, 14, 26, "#e5e7eb");
+  px(ctx, snack.x + 60, snack.y + 86, 14, 26, "#e5e7eb");
+
+  // extra lounge detail: water cooler + bean bags
+  const cooler = rect(r.x + r.w - 210, r.y + 140, 30, 52);
+  px(ctx, cooler.x, cooler.y, cooler.w, cooler.h, "#1f2937");
+  px(ctx, cooler.x + 6, cooler.y - 18, cooler.w - 12, 18, "#38bdf8");
+  px(ctx, cooler.x + 10, cooler.y + 18, 10, 6, "#e5e7eb");
+
+  px(ctx, rug.x + rug.w - 74, rug.y + rug.h + 10, 42, 20, "#a78bfa");
+  px(ctx, rug.x + rug.w - 124, rug.y + rug.h + 34, 46, 22, "#f59e0b");
+
+  // ping pong table (bottom middle)
+  const ping = rect(r.x + r.w / 2 - 96, r.y + r.h - 228, 192, 28);
+  px(ctx, ping.x, ping.y, ping.w, ping.h, "#0f766e");
+  px(ctx, ping.x + ping.w / 2 - 2, ping.y, 4, ping.h, "#e2e8f0");
+  px(ctx, ping.x + 8, ping.y + ping.h + 6, ping.w - 16, 6, "#0b1020");
+
+  // whiteboard (right wall)
+  const wb = rect(r.x + r.w - 152, r.y + r.h - 240, 86, 54);
+  px(ctx, wb.x, wb.y, wb.w, wb.h, "#e5e7eb");
+  px(ctx, wb.x + 10, wb.y + 10, 34, 4, "#60a5fa");
+  px(ctx, wb.x + 10, wb.y + 22, 46, 4, "#f472b6");
+  px(ctx, wb.x + 10, wb.y + 34, 28, 4, "#22c55e");
 
   // bookshelf + wall art + arcade cabinet on lower wall
   const shelf = rect(r.x + 24, r.y + r.h - 154, 82, 120);
@@ -494,21 +516,27 @@ function drawBottomBar(ctx: CanvasRenderingContext2D, employees: Employee[], fon
 }
 
 function buildLayout(): Layout {
-  const leftW = 700;
+  // We keep the cubicles (4x2), but compress the left-side footprint so the lounge can breathe.
+  const leftW = 640;
   const loungeW = CANVAS_W - leftW;
   const topH = 170;
 
   const conference = rect(16, 16, Math.floor((leftW - 32) / 3), topH - 20);
   const boss = rect(conference.x + conference.w + 8, 16, conference.w, conference.h);
-  const kitchen = rect(boss.x + boss.w + 8, 16, leftW - 16 - (boss.x + boss.w + 8), conference.h);
+  const kitchen = rect(
+    boss.x + boss.w + 8,
+    16,
+    leftW - 16 - (boss.x + boss.w + 8),
+    conference.h,
+  );
 
   const lounge = rect(leftW + 16, 16, loungeW - 32, WORLD_H - 32);
 
-  const gridX = 20;
+  const gridX = 12;
   const gridY = topH + 34;
-  const cellW = 160;
+  const cellW = 145;
   const cellH = 150;
-  const gapX = 20;
+  const gapX = 12;
   const gapY = 34;
 
   const cubicles: Rect[] = [];
