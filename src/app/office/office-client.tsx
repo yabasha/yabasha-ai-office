@@ -54,6 +54,7 @@ type AgentSim = {
 };
 
 type Desk = { rect: Rect; seat: Vec };
+type PrivateOffice = { rect: Rect; title: string };
 
 type Layout = {
   leftW: number;
@@ -62,6 +63,7 @@ type Layout = {
   boss: Rect;
   kitchen: Rect;
   lounge: Rect;
+  privateOffices: PrivateOffice[];
   cubicles: Rect[];
   desks: Desk[];
   walkZones: Rect[];
@@ -248,6 +250,29 @@ function drawKitchen(ctx: CanvasRenderingContext2D, r: Rect) {
   px(ctx, cm.x + 16, cm.y + 22, 8, 6, "#e5e7eb");
 }
 
+function drawPrivateOffice(ctx: CanvasRenderingContext2D, r: Rect, variant: number) {
+  const desk = rect(r.x + 12, r.y + r.h - 28, r.w - 24, 14);
+  px(ctx, desk.x, desk.y, desk.w, desk.h, C.desk);
+  outline(ctx, desk, 2, withAlpha(C.deskEdge, 0.8));
+
+  const chair = rect(desk.x + desk.w / 2 - 12, desk.y - 10, 24, 8);
+  px(ctx, chair.x, chair.y, chair.w, chair.h, C.chair);
+
+  const mon = rect(desk.x + desk.w - 30, desk.y - 14, 20, 10);
+  px(ctx, mon.x, mon.y, mon.w, mon.h, C.monitorFrame);
+  px(ctx, mon.x + 3, mon.y + 3, mon.w - 6, mon.h - 6, C.monitorBlue2);
+
+  // minimalist wall accent so each office feels distinct
+  if (variant % 2 === 0) {
+    px(ctx, r.x + 12, r.y + 16, r.w - 24, 4, "#60a5fa");
+    px(ctx, r.x + 16, r.y + 24, r.w - 32, 3, "#22d3ee");
+  } else {
+    px(ctx, r.x + 16, r.y + 14, 14, 14, "#f59e0b");
+    px(ctx, r.x + 36, r.y + 14, 14, 14, "#a78bfa");
+    px(ctx, r.x + 56, r.y + 14, 14, 14, "#34d399");
+  }
+}
+
 function drawLounge(ctx: CanvasRenderingContext2D, r: Rect) {
   const tvWall = rect(r.x + 22, r.y + 30, r.w - 44, 84);
   px(ctx, tvWall.x, tvWall.y, tvWall.w, tvWall.h, "#0a1329");
@@ -407,7 +432,13 @@ function drawDeskItem(ctx: CanvasRenderingContext2D, role: EmployeeRole, x: numb
   }
 }
 
-function drawCubicle(ctx: CanvasRenderingContext2D, cub: Rect, desk: Rect, e: Employee, fontFamily: string) {
+function drawCubicle(
+  ctx: CanvasRenderingContext2D,
+  cub: Rect,
+  desk: Rect,
+  e: Employee | undefined,
+  fontFamily: string,
+) {
   outline(ctx, cub, 2, withAlpha(C.wallEdge, 0.65));
 
   px(ctx, desk.x, desk.y, desk.w, desk.h, C.desk);
@@ -421,14 +452,21 @@ function drawCubicle(ctx: CanvasRenderingContext2D, cub: Rect, desk: Rect, e: Em
   const plate = rect(cub.x + 10, cub.y + 10, cub.w - 20, 16);
   px(ctx, plate.x, plate.y, plate.w, plate.h, C.panel);
 
-  ctx.fillStyle = C.text;
-  ctx.font = `700 10px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
-  ctx.fillText(e.name, plate.x + 8, plate.y + 12);
+  const label = e?.name ?? "Open Seat";
+  const dotColor = e ? (e.status === "working" ? C.green : C.red) : C.muted;
 
-  const dotColor = e.status === "working" ? C.green : C.red;
+  ctx.fillStyle = e ? C.text : C.muted;
+  ctx.font = `700 10px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+  ctx.fillText(label, plate.x + 8, plate.y + 12);
+
   px(ctx, plate.x + plate.w - 12, plate.y + 4, 8, 8, dotColor);
 
-  drawDeskItem(ctx, e.role, desk.x + desk.w - 34, desk.y - 6);
+  if (e) {
+    drawDeskItem(ctx, e.role, desk.x + desk.w - 34, desk.y - 6);
+  } else {
+    px(ctx, desk.x + desk.w - 30, desk.y - 4, 18, 10, "#64748b");
+    px(ctx, desk.x + desk.w - 26, desk.y - 10, 10, 6, "#94a3b8");
+  }
 }
 
 function drawAgent(ctx: CanvasRenderingContext2D, pos: Vec, sim: AgentSim) {
@@ -516,7 +554,7 @@ function drawBottomBar(ctx: CanvasRenderingContext2D, employees: Employee[], fon
 }
 
 function buildLayout(): Layout {
-  // We keep the cubicles (4x2), but compress the left-side footprint so the lounge can breathe.
+  // Keep lounge expanded; rework left side into a 3x3 cubicle grid plus small private offices.
   const leftW = 640;
   const loungeW = CANVAS_W - leftW;
   const topH = 170;
@@ -532,51 +570,63 @@ function buildLayout(): Layout {
 
   const lounge = rect(leftW + 16, 16, loungeW - 32, WORLD_H - 32);
 
-  const gridX = 12;
-  const gridY = topH + 34;
-  const cellW = 145;
-  const cellH = 150;
-  const gapX = 12;
-  const gapY = 34;
+  const rows = 3;
+  const cols = 3;
+  const gridX = 16;
+  const gridY = topH + 44;
+  const gapX = 24;
+  const gapY = 22;
+  const cellW = 148;
+  const cellH = 110;
 
   const cubicles: Rect[] = [];
   const desks: Desk[] = [];
 
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 4; col++) {
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
       const x = gridX + col * (cellW + gapX);
       const y = gridY + row * (cellH + gapY);
       cubicles.push(rect(x, y, cellW, cellH));
 
-      const d = rect(x + 22, y + cellH - 44, 96, 26);
-      desks.push({ rect: d, seat: { x: d.x + 20, y: d.y + 26 } });
+      const d = rect(x + 18, y + cellH - 36, 112, 22);
+      desks.push({ rect: d, seat: { x: d.x + 20, y: d.y + 22 } });
     }
   }
 
+  const officeX = gridX + cols * cellW + (cols - 1) * gapX + 16;
+  const officeW = leftW - officeX - 18;
+  const privateOffices: PrivateOffice[] = [
+    { title: "Focus Room", rect: rect(officeX, gridY + 6, officeW, 92) },
+    { title: "Phone Booth A", rect: rect(officeX, gridY + 118, officeW, 78) },
+    { title: "Phone Booth B", rect: rect(officeX, gridY + 214, officeW, 78) },
+  ];
+
   const walkZones: Rect[] = [
-    // corridors
-    rect(0, topH, leftW, 54),
-    rect(0, topH + 54, leftW, WORLD_H - (topH + 54)),
+    // wider corridors around cubicles
+    rect(0, topH, leftW, 58),
+    rect(0, topH + 58, leftW, WORLD_H - (topH + 58)),
     rect(leftW, 0, CANVAS_W - leftW, WORLD_H),
     // room interiors
     rect(conference.x + 10, conference.y + 10, conference.w - 20, conference.h - 20),
     rect(boss.x + 10, boss.y + 10, boss.w - 20, boss.h - 20),
     rect(kitchen.x + 10, kitchen.y + 10, kitchen.w - 20, kitchen.h - 20),
     rect(lounge.x + 10, lounge.y + 10, lounge.w - 20, lounge.h - 20),
+    ...privateOffices.map((o) => rect(o.rect.x + 8, o.rect.y + 10, o.rect.w - 16, o.rect.h - 18)),
   ];
 
   const wanderPoints: Vec[] = [
     { x: centerOf(kitchen).x, y: centerOf(kitchen).y + 40 },
     { x: centerOf(conference).x, y: centerOf(conference).y },
     { x: centerOf(boss).x, y: centerOf(boss).y + 20 },
+    ...privateOffices.map((o) => centerOf(o.rect)),
     { x: lounge.x + 90, y: lounge.y + 170 },
     { x: lounge.x + lounge.w - 90, y: lounge.y + 160 },
     { x: lounge.x + lounge.w / 2, y: lounge.y + lounge.h / 2 },
     { x: lounge.x + 130, y: lounge.y + lounge.h - 110 },
     { x: lounge.x + lounge.w - 130, y: lounge.y + lounge.h - 110 },
-    { x: leftW - 120, y: topH + 60 },
-    { x: leftW - 180, y: WORLD_H - 120 },
-    { x: 160, y: WORLD_H - 120 },
+    { x: leftW - 116, y: topH + 66 },
+    { x: leftW - 160, y: WORLD_H - 110 },
+    { x: 160, y: WORLD_H - 116 },
   ];
 
   return {
@@ -586,6 +636,7 @@ function buildLayout(): Layout {
     boss,
     kitchen,
     lounge,
+    privateOffices,
     cubicles,
     desks,
     walkZones,
@@ -673,8 +724,8 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
       simsRef.current = data.employees.map((e, i) => {
         const desk = layout.desks[i] ?? layout.desks[0]!;
         const spawn: Vec = {
-          x: layout.leftW - 120 + (i % 2) * 50,
-          y: layout.topH + 70 + Math.floor(i / 2) * 18,
+          x: layout.leftW - 150 + (i % 3) * 34,
+          y: layout.topH + 72 + Math.floor(i / 3) * 20,
         };
 
         return {
@@ -773,19 +824,24 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
       drawRoom(context, layout.boss, "Boss Office", fontFamily);
       drawRoom(context, layout.kitchen, "Kitchen", fontFamily);
       drawRoom(context, layout.lounge, "Lounge", fontFamily);
+      for (const office of layout.privateOffices) {
+        drawRoom(context, office.rect, office.title, fontFamily);
+      }
 
       drawConference(context, layout.conference);
       drawBoss(context, layout.boss);
       drawKitchen(context, layout.kitchen);
       drawLounge(context, layout.lounge);
+      for (let i = 0; i < layout.privateOffices.length; i++) {
+        drawPrivateOffice(context, layout.privateOffices[i]!.rect, i);
+      }
 
       const sims = simsRef.current;
 
       // cubicles (render behind agents)
       for (let i = 0; i < layout.cubicles.length; i++) {
-        const sim = sims[i];
-        if (!sim) continue;
-        drawCubicle(context, layout.cubicles[i]!, layout.desks[i]!.rect, sim.employee, fontFamily);
+        const employee = sims[i]?.employee;
+        drawCubicle(context, layout.cubicles[i]!, layout.desks[i]!.rect, employee, fontFamily);
       }
 
       // plants
