@@ -25,6 +25,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
+        // Some browser extensions inject attributes into <body> before React hydrates
+        // (e.g. `cz-shortcut-listen`). In dev this can trigger a hydration mismatch warning.
+        suppressHydrationWarning
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
