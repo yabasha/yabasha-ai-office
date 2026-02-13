@@ -102,7 +102,10 @@ const C = {
   white: "#e5e7eb",
 } as const;
 
-const ROLE_ITEM: Record<EmployeeRole, "globe" | "books" | "coffee" | "palette" | "camera" | "waveform" | "shield" | "fire"> = {
+const ROLE_ITEM: Record<
+  EmployeeRole,
+  "globe" | "books" | "coffee" | "palette" | "camera" | "waveform" | "shield" | "fire"
+> = {
   researcher: "globe",
   writer: "books",
   developer: "coffee",
@@ -112,6 +115,19 @@ const ROLE_ITEM: Record<EmployeeRole, "globe" | "books" | "coffee" | "palette" |
   qa: "shield",
   scout: "fire",
 };
+
+function formatModelShort(model?: string) {
+  if (!model) return null;
+
+  // examples:
+  // - openai-codex/gpt-5.2 → gpt-5.2
+  // - openrouter/moonshotai/kimi-k2.5 → kimi-k2.5
+  // - openrouter/z-ai/glm-5 → glm-5
+  const parts = model.split("/");
+  const last = parts[parts.length - 1] ?? model;
+
+  return last.length > 18 ? `${last.slice(0, 17)}…` : last;
+}
 
 function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v));
@@ -493,6 +509,10 @@ function drawAgent(ctx: CanvasRenderingContext2D, pos: Vec, sim: AgentSim) {
   px(ctx, left + 8 * PIX, top + 5 * PIX, 1 * PIX, 1 * PIX, "#111827");
   px(ctx, left + 11 * PIX, top + 5 * PIX, 1 * PIX, 1 * PIX, "#111827");
 
+  // status icon on the sprite (top-right of head)
+  const statusColor = sim.employee.status === "working" ? C.green : C.red;
+  px(ctx, left + 14 * PIX, top + 2 * PIX, 3 * PIX, 3 * PIX, statusColor);
+
   const bodyY = top + 12 * PIX;
   px(ctx, left + 6 * PIX, bodyY, 8 * PIX, 12 * PIX, shirt);
 
@@ -516,6 +536,37 @@ function drawAgent(ctx: CanvasRenderingContext2D, pos: Vec, sim: AgentSim) {
   px(ctx, left + 11 * PIX, legY + (frame === 0 ? 2 * PIX : 0), 3 * PIX, 2 * PIX, pants);
 }
 
+function drawAgentLabel(
+  ctx: CanvasRenderingContext2D,
+  pos: Vec,
+  sim: AgentSim,
+  fontFamily: string,
+) {
+  const label = sim.employee.id;
+
+  ctx.font = `700 10px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+  const textW = ctx.measureText(label).width;
+
+  const padX = 6;
+  const boxW = Math.ceil(textW + padX * 2 + 10); // + room for status dot
+  const boxH = 14;
+
+  // anchor above the head
+  const headTopY = pos.y - 40 * PIX;
+
+  const x0 = clamp(pos.x - boxW / 2, 6, CANVAS_W - boxW - 6);
+  const y0 = clamp(headTopY - boxH - 10, 6, WORLD_H - boxH - 6);
+
+  px(ctx, x0, y0, boxW, boxH, "rgba(2,6,23,0.78)");
+  outline(ctx, rect(x0, y0, boxW, boxH), 1, withAlpha(C.wallEdge, 0.9));
+
+  const dotColor = sim.employee.status === "working" ? C.green : C.red;
+  px(ctx, x0 + 4, y0 + 4, 6, 6, dotColor);
+
+  ctx.fillStyle = C.text;
+  ctx.fillText(label, x0 + 14, y0 + 11);
+}
+
 function drawBottomBar(ctx: CanvasRenderingContext2D, employees: Employee[], fontFamily: string) {
   const y = WORLD_H;
   px(ctx, 0, y, CANVAS_W, BOTTOM_BAR_H, "#070b16");
@@ -526,28 +577,43 @@ function drawBottomBar(ctx: CanvasRenderingContext2D, employees: Employee[], fon
   ctx.fillText("Agents", 16, y + 22);
 
   const padX = 16;
-  const rowY = y + 36;
-  const badgeH = 28;
+  const rowY = y + 34;
+  const badgeH = 34;
   const gap = 10;
 
   let x = padX;
   for (const e of employees) {
-    const label = `${e.name} — ${e.status === "working" ? "Working" : "Idle"}`;
-    const badgeW = Math.max(170, Math.min(260, 12 * label.length));
+    const modelShort = formatModelShort(e.model);
+    const label = `${e.name}${modelShort ? ` — ${modelShort}` : ""}`;
+    const badgeW = Math.max(190, Math.min(300, 10 * label.length));
 
     if (x + badgeW > CANVAS_W - padX) x = padX;
 
     px(ctx, x, rowY, badgeW, badgeH, withAlpha("#0b1224", 0.9));
-    outline(ctx, rect(x + 1, rowY + 1, badgeW - 2, badgeH - 2), 2, withAlpha(C.wallEdge, 0.8));
+    outline(
+      ctx,
+      rect(x + 1, rowY + 1, badgeW - 2, badgeH - 2),
+      2,
+      withAlpha(C.wallEdge, 0.8),
+    );
 
-    px(ctx, x + 10, rowY + 10, 10, 10, e.status === "working" ? C.green : C.red);
+    px(ctx, x + 10, rowY + 12, 10, 10, e.status === "working" ? C.green : C.red);
 
+    // name
     ctx.fillStyle = C.text;
     ctx.font = `12px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
-    ctx.fillText(e.name, x + 26, rowY + 18);
+    ctx.fillText(e.name, x + 26, rowY + 16);
 
+    // status
     ctx.fillStyle = e.color;
-    ctx.fillText(e.status === "working" ? "WORK" : "IDLE", x + badgeW - 58, rowY + 18);
+    ctx.fillText(e.status === "working" ? "WORK" : "IDLE", x + badgeW - 58, rowY + 16);
+
+    // model (best place: bottom bar — always visible but not noisy in the scene)
+    if (modelShort) {
+      ctx.fillStyle = C.muted;
+      ctx.font = `10px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.fillText(modelShort, x + 26, rowY + 30);
+    }
 
     x += badgeW + gap;
   }
@@ -863,6 +929,7 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
         context.fillRect(sim.pos.x - 12, sim.pos.y - 6, 24, 6);
 
         drawAgent(context, sim.pos, sim);
+        drawAgentLabel(context, sim.pos, sim, fontFamily);
       }
 
       drawBottomBar(context, employees, fontFamily);
