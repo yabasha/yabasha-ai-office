@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type WheelEvent,
+} from "react";
 
 type EmployeeStatus = "working" | "idle";
 
@@ -74,6 +82,10 @@ const CANVAS_W = 1100;
 const CANVAS_H = 720;
 const BOTTOM_BAR_H = 92;
 const WORLD_H = CANVAS_H - BOTTOM_BAR_H;
+const WORLD_W = CANVAS_W;
+
+type ZoomLevel = 1 | 2;
+type CameraState = { x: number; y: number; zoom: ZoomLevel };
 
 const TILE = 20;
 const PIX = 2;
@@ -175,6 +187,25 @@ function outline(ctx: CanvasRenderingContext2D, r: Rect, thick: number, color: s
   px(ctx, r.x, r.y + r.h - thick, r.w, thick, color);
   px(ctx, r.x, r.y, thick, r.h, color);
   px(ctx, r.x + r.w - thick, r.y, thick, r.h, color);
+}
+
+function viewportSizeForZoom(zoom: ZoomLevel) {
+  return {
+    w: WORLD_W / zoom,
+    h: WORLD_H / zoom,
+  };
+}
+
+function clampCamera(cam: CameraState): CameraState {
+  const viewport = viewportSizeForZoom(cam.zoom);
+  const maxX = Math.max(0, WORLD_W - viewport.w);
+  const maxY = Math.max(0, WORLD_H - viewport.h);
+
+  return {
+    zoom: cam.zoom,
+    x: Math.round(clamp(cam.x, 0, maxX)),
+    y: Math.round(clamp(cam.y, 0, maxY)),
+  };
 }
 
 function drawFloor(ctx: CanvasRenderingContext2D) {
@@ -619,6 +650,88 @@ function drawBottomBar(ctx: CanvasRenderingContext2D, employees: Employee[], fon
   }
 }
 
+function minimapRects() {
+  const panel = rect(CANVAS_W - 220, 14, 206, 128);
+  const map = rect(panel.x + 10, panel.y + 22, panel.w - 20, panel.h - 32);
+  const zoomPanel = rect(panel.x + panel.w - 72, panel.y + panel.h + 8, 72, 40);
+  const zoomOut = rect(zoomPanel.x + 6, zoomPanel.y + 8, 26, 24);
+  const zoomIn = rect(zoomPanel.x + 40, zoomPanel.y + 8, 26, 24);
+
+  return { panel, map, zoomPanel, zoomOut, zoomIn };
+}
+
+function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  layout: Layout,
+  sims: AgentSim[],
+  cam: CameraState,
+  fontFamily: string,
+) {
+  const ui = minimapRects();
+
+  px(ctx, ui.panel.x, ui.panel.y, ui.panel.w, ui.panel.h, withAlpha("#020617", 0.88));
+  outline(ctx, ui.panel, 2, withAlpha(C.wallEdge, 0.95));
+
+  ctx.fillStyle = C.muted;
+  ctx.font = `700 10px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+  ctx.fillText("MINI MAP", ui.panel.x + 10, ui.panel.y + 14);
+
+  px(ctx, ui.map.x, ui.map.y, ui.map.w, ui.map.h, withAlpha("#0b1224", 0.94));
+  outline(ctx, ui.map, 1, withAlpha(C.wallEdge, 0.85));
+
+  const mapRect = (r: Rect, color: string) => {
+    const x = ui.map.x + Math.round((r.x / WORLD_W) * ui.map.w);
+    const y = ui.map.y + Math.round((r.y / WORLD_H) * ui.map.h);
+    const w = Math.max(1, Math.round((r.w / WORLD_W) * ui.map.w));
+    const h = Math.max(1, Math.round((r.h / WORLD_H) * ui.map.h));
+    px(ctx, x, y, w, h, color);
+  };
+
+  mapRect(layout.conference, withAlpha("#1d4ed8", 0.6));
+  mapRect(layout.boss, withAlpha("#0ea5e9", 0.6));
+  mapRect(layout.kitchen, withAlpha("#22d3ee", 0.55));
+  mapRect(layout.lounge, withAlpha("#7c3aed", 0.5));
+  for (const office of layout.privateOffices) {
+    mapRect(office.rect, withAlpha("#3b82f6", 0.45));
+  }
+  for (const cub of layout.cubicles) {
+    mapRect(cub, withAlpha("#334155", 0.7));
+  }
+
+  for (const sim of sims) {
+    const x = ui.map.x + Math.round((sim.pos.x / WORLD_W) * ui.map.w);
+    const y = ui.map.y + Math.round((sim.pos.y / WORLD_H) * ui.map.h);
+    px(ctx, x - 1, y - 1, 3, 3, sim.employee.status === "working" ? C.green : C.red);
+  }
+
+  const viewport = viewportSizeForZoom(cam.zoom);
+  const vx = ui.map.x + Math.round((cam.x / WORLD_W) * ui.map.w);
+  const vy = ui.map.y + Math.round((cam.y / WORLD_H) * ui.map.h);
+  const vw = Math.max(2, Math.round((viewport.w / WORLD_W) * ui.map.w));
+  const vh = Math.max(2, Math.round((viewport.h / WORLD_H) * ui.map.h));
+
+  px(ctx, vx, vy, vw, vh, withAlpha("#e2e8f0", 0.15));
+  outline(ctx, rect(vx, vy, vw, vh), 1, withAlpha("#e2e8f0", 0.92));
+}
+
+function drawZoomUi(ctx: CanvasRenderingContext2D, cam: CameraState, fontFamily: string) {
+  const ui = minimapRects();
+
+  px(ctx, ui.zoomPanel.x, ui.zoomPanel.y, ui.zoomPanel.w, ui.zoomPanel.h, withAlpha("#020617", 0.88));
+  outline(ctx, ui.zoomPanel, 2, withAlpha(C.wallEdge, 0.95));
+
+  const drawBtn = (r: Rect, label: string, active: boolean) => {
+    px(ctx, r.x, r.y, r.w, r.h, active ? withAlpha("#1d4ed8", 0.5) : withAlpha("#0b1224", 0.9));
+    outline(ctx, r, 1, withAlpha(active ? "#bfdbfe" : C.wallEdge, 0.95));
+    ctx.fillStyle = C.text;
+    ctx.font = `700 12px ${fontFamily}, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    ctx.fillText(label, r.x + 9, r.y + 16);
+  };
+
+  drawBtn(ui.zoomOut, "-", cam.zoom === 1);
+  drawBtn(ui.zoomIn, "+", cam.zoom === 2);
+}
+
 function buildLayout(): Layout {
   // Keep lounge expanded; rework left side into a 3x3 cubicle grid plus small private offices.
   const leftW = 640;
@@ -776,6 +889,37 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
 
   const rafRef = useRef<number | null>(null);
   const lastTRef = useRef<number | null>(null);
+  const cameraRef = useRef<CameraState>({ x: 0, y: 0, zoom: 1 });
+  const dragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startCamX: number;
+    startCamY: number;
+  } | null>(null);
+
+  const setZoom = useCallback((nextZoom: ZoomLevel, anchor?: Vec) => {
+    const current = cameraRef.current;
+    if (current.zoom === nextZoom) return;
+
+    const anchorScreen = anchor ?? { x: WORLD_W / 2, y: WORLD_H / 2 };
+    const worldAnchorX = current.x + anchorScreen.x / current.zoom;
+    const worldAnchorY = current.y + anchorScreen.y / current.zoom;
+
+    cameraRef.current = clampCamera({
+      zoom: nextZoom,
+      x: worldAnchorX - anchorScreen.x / nextZoom,
+      y: worldAnchorY - anchorScreen.y / nextZoom,
+    });
+  }, []);
+
+  const toggleZoom = useCallback(
+    (anchor?: Vec) => {
+      const next: ZoomLevel = cameraRef.current.zoom === 1 ? 2 : 1;
+      setZoom(next, anchor);
+    },
+    [setZoom],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -812,6 +956,19 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
       cancelled = true;
     };
   }, [layout.desks, layout.leftW, layout.topH]);
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "+" || ev.key === "=" || ev.key === "NumpadAdd") {
+        setZoom(2);
+      } else if (ev.key === "-" || ev.key === "_" || ev.key === "NumpadSubtract") {
+        setZoom(1);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [setZoom]);
 
   useEffect(() => {
     if (!employees.length) return;
@@ -884,6 +1041,15 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
 
       context.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
+      const cam = cameraRef.current;
+
+      context.save();
+      context.beginPath();
+      context.rect(0, 0, WORLD_W, WORLD_H);
+      context.clip();
+      context.setTransform(cam.zoom, 0, 0, cam.zoom, Math.round(-cam.x * cam.zoom), Math.round(-cam.y * cam.zoom));
+      context.imageSmoothingEnabled = false;
+
       drawFloor(context);
 
       drawRoom(context, layout.conference, "Conference Room", fontFamily);
@@ -932,6 +1098,12 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
         drawAgentLabel(context, sim.pos, sim, fontFamily);
       }
 
+      context.restore();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.imageSmoothingEnabled = false;
+
+      drawMinimap(context, layout, simsRef.current, cameraRef.current, fontFamily);
+      drawZoomUi(context, cameraRef.current, fontFamily);
       drawBottomBar(context, employees, fontFamily);
 
       rafRef.current = window.requestAnimationFrame(tick);
@@ -946,6 +1118,80 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
     };
   }, [employees, fontFamily, layout]);
 
+  const canvasPoint = (ev: PointerEvent<HTMLCanvasElement> | WheelEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: ev.clientX - bounds.left,
+      y: ev.clientY - bounds.top,
+    };
+  };
+
+  const inRect = (p: Vec, r: Rect) => pointInRect(p, r);
+
+  const onPointerDown = (ev: PointerEvent<HTMLCanvasElement>) => {
+    const p = canvasPoint(ev);
+    if (!p || p.y >= WORLD_H) return;
+
+    const ui = minimapRects();
+    if (inRect(p, ui.zoomIn)) {
+      setZoom(2, p);
+      return;
+    }
+    if (inRect(p, ui.zoomOut)) {
+      setZoom(1, p);
+      return;
+    }
+
+    dragRef.current = {
+      pointerId: ev.pointerId,
+      startClientX: ev.clientX,
+      startClientY: ev.clientY,
+      startCamX: cameraRef.current.x,
+      startCamY: cameraRef.current.y,
+    };
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+  };
+
+  const onPointerMove = (ev: PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== ev.pointerId) return;
+
+    const zoom = cameraRef.current.zoom;
+    const dx = ev.clientX - drag.startClientX;
+    const dy = ev.clientY - drag.startClientY;
+
+    cameraRef.current = clampCamera({
+      zoom,
+      x: drag.startCamX - dx / zoom,
+      y: drag.startCamY - dy / zoom,
+    });
+  };
+
+  const onPointerUp = (ev: PointerEvent<HTMLCanvasElement>) => {
+    if (dragRef.current?.pointerId === ev.pointerId) {
+      dragRef.current = null;
+      if (ev.currentTarget.hasPointerCapture(ev.pointerId)) {
+        ev.currentTarget.releasePointerCapture(ev.pointerId);
+      }
+    }
+  };
+
+  const onWheel = (ev: WheelEvent<HTMLCanvasElement>) => {
+    const p = canvasPoint(ev);
+    if (!p || p.y >= WORLD_H) return;
+    ev.preventDefault();
+
+    if (ev.deltaY < 0) {
+      setZoom(2, p);
+    } else if (ev.deltaY > 0) {
+      setZoom(1, p);
+    } else {
+      toggleZoom(p);
+    }
+  };
+
   const visibleLog = activityLog.slice(-16);
 
   return (
@@ -955,7 +1201,12 @@ export default function OfficeClient({ fontFamily }: { fontFamily: string }) {
           ref={canvasRef}
           width={CANVAS_W}
           height={CANVAS_H}
-          className="rounded-xl border border-slate-800 shadow-[0_0_0_1px_rgba(30,41,59,0.35),0_30px_80px_rgba(0,0,0,0.55)]"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onWheel={onWheel}
+          className="cursor-grab rounded-xl border border-slate-800 shadow-[0_0_0_1px_rgba(30,41,59,0.35),0_30px_80px_rgba(0,0,0,0.55)] active:cursor-grabbing"
         />
 
         {/* Activity log overlay (view-only). Always shows the latest lines; no scrollback. */}
